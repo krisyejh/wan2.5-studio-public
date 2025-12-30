@@ -4,6 +4,7 @@ import { ModelSelection } from './ModelSelection';
 import { ParameterForm } from './ParameterForm';
 import { TaskStatus } from './TaskStatus';
 import { ResultDisplay } from './ResultDisplay';
+import { InterleavedResultDisplay } from './InterleavedResultDisplay';
 import { CacheManager } from '../utils/cacheManager';
 import {
   generateT2I,
@@ -12,6 +13,9 @@ import {
   generateT2V,
   generateKF2V,
   generateQwenI2I,
+  generateT2I26,
+  generateZImage,
+  generateI2I26,
   pollTaskStatus,
   buildT2IRequest,
   buildI2IRequest,
@@ -19,6 +23,12 @@ import {
   buildT2VRequest,
   buildKF2VRequest,
   buildQwenI2IRequest,
+  buildT2V26Request,
+  buildI2V26Request,
+  buildR2V26Request,
+  buildT2I26Request,
+  buildZImageRequest,
+  buildI2I26Request,
 } from '../services/api';
 import type { GeneratedResult } from '../types';
 
@@ -97,6 +107,96 @@ export function ModelsSection() {
             metadata: result.metadata,
           });
         }
+      } else if (isSync && modelKey === 'z-image') {
+        // Synchronous Z-Image Text-to-Image
+        const zImageRequest = buildZImageRequest(formData);
+        const syncResponse = await generateZImage(zImageRequest);
+
+        // Extract all generated image URLs from the response
+        const imageUrls = syncResponse.output.choices[0]?.message.content
+          .map(item => item.image)
+          .filter(Boolean) as string[];
+
+        if (imageUrls.length === 0) {
+          throw new Error('No images generated in response');
+        }
+
+        const result: GeneratedResult = {
+          type: 'image',
+          url: imageUrls[0],
+          metadata: {
+            model: state.selectedModel,
+            prompt: formData.prompt,
+            timestamp: new Date().toISOString(),
+            width: syncResponse.usage?.width,
+            height: syncResponse.usage?.height,
+            seed: formData.seed,
+          },
+        };
+
+        setResult(result);
+        setTaskState({ status: 'SUCCEEDED' });
+
+        // Save to cache
+        CacheManager.add({
+          url: result.url,
+          type: 'image',
+          source: 'models',
+          sourceName: model.display_name,
+          timestamp: Date.now(),
+          prompt: result.metadata.prompt,
+          metadata: result.metadata,
+        });
+      } else if (isSync && modelKey === 't2i-26') {
+        // Synchronous Wan 2.6 Text-to-Image
+        const t2i26Request = buildT2I26Request(formData);
+        const syncResponse = await generateT2I26(t2i26Request);
+
+        // Extract all generated image URLs from the response
+        const imageUrls = syncResponse.output.choices
+          .flatMap(choice => choice.message.content.map(item => item.image))
+          .filter(Boolean);
+
+        if (imageUrls.length === 0) {
+          throw new Error('No images generated in response');
+        }
+
+        const result: GeneratedResult = {
+          type: 'image',
+          url: imageUrls[0],
+          urls: imageUrls.length > 1 ? imageUrls : undefined,
+          metadata: {
+            model: state.selectedModel,
+            prompt: formData.prompt,
+            timestamp: new Date().toISOString(),
+            seed: formData.seed,
+          },
+        };
+
+        setResult(result);
+        setTaskState({ status: 'SUCCEEDED' });
+
+        // Save to cache
+        if (result.urls && result.urls.length > 1) {
+          CacheManager.addMultiple(
+            result.urls,
+            'image',
+            'models',
+            model.display_name,
+            result.metadata.prompt,
+            result.metadata
+          );
+        } else {
+          CacheManager.add({
+            url: result.url,
+            type: 'image',
+            source: 'models',
+            sourceName: model.display_name,
+            timestamp: Date.now(),
+            prompt: result.metadata.prompt,
+            metadata: result.metadata,
+          });
+        }
       } else {
         // Asynchronous models (existing logic)
       let taskResponse;
@@ -121,6 +221,22 @@ export function ModelsSection() {
         case 'kf2v':
           const kf2vRequest = buildKF2VRequest(formData);
           taskResponse = await generateKF2V(kf2vRequest);
+          break;
+        case 't2v-26':
+          const t2v26Request = buildT2V26Request(formData);
+          taskResponse = await generateT2V(t2v26Request);
+          break;
+        case 'i2v-26':
+          const i2v26Request = buildI2V26Request(formData);
+          taskResponse = await generateI2V(i2v26Request);
+          break;
+        case 'r2v-26':
+          const r2v26Request = buildR2V26Request(formData);
+          taskResponse = await generateT2V(r2v26Request);
+          break;
+        case 'i2i-26':
+          const i2i26Request = buildI2I26Request(formData);
+          taskResponse = await generateI2I26(i2i26Request);
           break;
         default:
           throw new Error('Unknown model');
@@ -148,10 +264,31 @@ export function ModelsSection() {
       let resultUrl: string | undefined;
       let resultUrls: string[] = [];
       let origPrompt: string | undefined;
+      let interleavedContent: Array<{ type: 'text' | 'image'; text?: string; image?: string; }> | undefined;
 
+      // Check for interleaved content (wan2.6-image with enable_interleave=true)
+      if (modelKey === 'i2i-26' && statusResponse.output?.choices && statusResponse.output.choices.length > 0) {
+        const choice = statusResponse.output.choices[0];
+        if (choice.message && choice.message.content && Array.isArray(choice.message.content)) {
+          interleavedContent = choice.message.content.map(item => ({
+            type: item.type === 'text' ? 'text' : 'image',
+            text: item.text,
+            image: item.image,
+          }));
+          
+          // Extract first image as fallback URL
+          const firstImage = interleavedContent.find(item => item.type === 'image');
+          resultUrl = firstImage?.image || '';
+          
+          console.log('✓ Found interleaved content:', { 
+            interleavedContentCount: interleavedContent.length,
+            resultUrl 
+          });
+        }
+      }
       // Handle different response formats
       // Format 1: Standard format with output.results array (T2I, I2I, KF2V)
-      if (statusResponse.output?.results && statusResponse.output.results.length > 0) {
+      else if (statusResponse.output?.results && statusResponse.output.results.length > 0) {
         // Extract all URLs for multiple image generation
         resultUrls = statusResponse.output.results.map(r => r.url).filter(Boolean);
         resultUrl = resultUrls[0];
@@ -195,9 +332,10 @@ export function ModelsSection() {
       console.log('=== RESULT EXTRACTION DEBUG END ===');
 
       const result: GeneratedResult = {
-        type: isVideo ? 'video' : 'image',
+        type: interleavedContent ? 'interleaved' : (isVideo ? 'video' : 'image'),
         url: resultUrl,
         urls: resultUrls.length > 1 ? resultUrls : undefined, // Include all URLs if multiple images
+        interleavedContent,
         metadata: {
           model: state.selectedModel,
           prompt: origPrompt || formData.prompt,
@@ -218,27 +356,47 @@ export function ModelsSection() {
 
       // Save to cache
       const modelConfig = MODELS[modelKey];
-      if (result.urls && result.urls.length > 1) {
-        // Multiple images generated
-        CacheManager.addMultiple(
-          result.urls,
-          result.type,
-          'models',
-          modelConfig.display_name,
-          result.metadata.prompt,
-          result.metadata
-        );
-      } else {
-        // Single image/video
-        CacheManager.add({
-          url: result.url,
-          type: result.type,
-          source: 'models',
-          sourceName: modelConfig.display_name,
-          timestamp: Date.now(),
-          prompt: result.metadata.prompt,
-          metadata: result.metadata,
-        });
+      
+      if (result.type === 'interleaved' && result.interleavedContent) {
+        // For interleaved content, extract and save all images
+        const imageUrls = result.interleavedContent
+          .filter(item => item.type === 'image' && item.image)
+          .map(item => item.image!);
+        
+        if (imageUrls.length > 0) {
+          CacheManager.addMultiple(
+            imageUrls,
+            'image',
+            'models',
+            modelConfig.display_name,
+            result.metadata.prompt,
+            result.metadata
+          );
+        }
+      } else if (result.type !== 'interleaved') {
+        // Regular image/video results (non-interleaved)
+        if (result.urls && result.urls.length > 1) {
+          // Multiple images generated
+          CacheManager.addMultiple(
+            result.urls,
+            result.type,
+            'models',
+            modelConfig.display_name,
+            result.metadata.prompt,
+            result.metadata
+          );
+        } else {
+          // Single image/video
+          CacheManager.add({
+            url: result.url,
+            type: result.type,
+            source: 'models',
+            sourceName: modelConfig.display_name,
+            timestamp: Date.now(),
+            prompt: result.metadata.prompt,
+            metadata: result.metadata,
+          });
+        }
       }
       }
     } catch (error) {
@@ -281,7 +439,8 @@ export function ModelsSection() {
 
       <TaskStatus />
 
-      {showResult && <ResultDisplay />}
+      {showResult && state.result?.type === 'interleaved' && <InterleavedResultDisplay />}
+      {showResult && state.result?.type !== 'interleaved' && <ResultDisplay />}
 
       {state.error && !state.result && (
         <div className="error-container">

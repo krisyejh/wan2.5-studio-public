@@ -1,5 +1,5 @@
 // Model identifiers
-export type ModelId = 'wan2.5-t2i-preview' | 'wan2.5-i2i-preview' | 'wan2.5-i2v-preview' | 'wan2.5-t2v-preview' | 'wan2.2-kf2v-flash' | 'qwen-image-edit-plus';
+export type ModelId = 'z-image-turbo' | 'wan2.5-t2i-preview' | 'wan2.5-i2i-preview' | 'wan2.5-i2v-preview' | 'wan2.5-t2v-preview' | 'wan2.2-kf2v-flash' | 'qwen-image-edit-plus' | 'wan2.6-t2v' | 'wan2.6-i2v' | 'wan2.6-r2v' | 'wan2.6-t2i' | 'wan2.6-image';
 
 // API types
 export type ApiType = 'sync' | 'async';

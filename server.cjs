@@ -373,6 +373,152 @@ app.post('/api/agents/storyboard', async (req, res) => {
   }
 });
 
+// Story2Scripts Agent - Create async task endpoint
+app.post('/api/agents/story2scripts/create', async (req, res) => {
+  try {
+    const { appId, fileContent, fileName } = req.body;
+
+    // Validate required parameters
+    if (!appId || !fileContent) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'MISSING_PARAMETER', message: 'App ID and file content are required' }
+      });
+    }
+
+    const apiKey = process.env.VITE_API_KEY;
+    if (!apiKey) {
+      return res.status(503).json({
+        success: false,
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'API_KEY not configured. Please set VITE_API_KEY in .env file.'
+        }
+      });
+    }
+
+    console.log(`📝 Creating Story2Scripts task for: ${fileName || 'file'}`);
+
+    // Call DashScope API with background mode
+    const dashscopeUrl = `https://dashscope.aliyuncs.com/api/v2/apps/agent/${appId}/compatible-mode/v1/responses`;
+    
+    const response = await fetch(dashscopeUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        input: '你是谁?',
+        biz_params: {
+          file_content: fileContent
+        },
+        background: true
+      })
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('❌ DashScope API error:', response.status, errorText);
+      return res.status(response.status).json({
+        success: false,
+        error: {
+          code: 'DASHSCOPE_ERROR',
+          message: `DashScope API returned ${response.status}: ${errorText}`
+        }
+      });
+    }
+
+    const data = await response.json();
+    console.log(`✅ Task created: ${data.id}`);
+
+    res.json({
+      success: true,
+      taskId: data.id,
+      status: data.status || 'queued'
+    });
+
+  } catch (error) {
+    console.error('❌ Story2Scripts task creation error:', error);
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: error.message || 'Internal server error'
+      }
+    });
+  }
+});
+
+// Story2Scripts Agent - Query task status endpoint
+app.get('/api/agents/story2scripts/status/:taskId', async (req, res) => {
+  try {
+    const { taskId } = req.params;
+
+    if (!taskId) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'MISSING_PARAMETER', message: 'Task ID is required' }
+      });
+    }
+
+    const apiKey = process.env.VITE_API_KEY;
+    if (!apiKey) {
+      return res.status(503).json({
+        success: false,
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'API_KEY not configured. Please set VITE_API_KEY in .env file.'
+        }
+      });
+    }
+
+    // Get app ID from header or use default
+    const appId = req.headers['x-app-id'] || 'c37af886cf7b417491d399e8639120c3';
+
+    // Call DashScope API to query task status
+    const dashscopeUrl = `https://dashscope.aliyuncs.com/api/v2/apps/agent/${appId}/compatible-mode/v1/responses/${taskId}`;
+    
+    const response = await fetch(dashscopeUrl, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+      }
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('❌ DashScope API error:', response.status, errorText);
+      return res.status(response.status).json({
+        success: false,
+        error: {
+          code: 'DASHSCOPE_ERROR',
+          message: `DashScope API returned ${response.status}: ${errorText}`
+        }
+      });
+    }
+
+    const data = await response.json();
+    
+    res.json({
+      taskId: data.id,
+      status: data.status,
+      output: data.output,
+      error: data.error
+    });
+
+  } catch (error) {
+    console.error('❌ Story2Scripts task query error:', error);
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: error.message || 'Internal server error'
+      }
+    });
+  }
+});
+
 // DashScope API proxy for model endpoints (T2I, I2I, I2V, KF2V)
 app.post('/api/v1/services/aigc/*', async (req, res) => {
   try {
@@ -497,6 +643,436 @@ app.get('/api/v1/tasks/:taskId', async (req, res) => {
   }
 });
 
+// Scripts2Video Director - Script2Character workflow endpoint
+app.post('/api/agents/scripts2video/script2character', async (req, res) => {
+  try {
+    const { appId, filmScript } = req.body;
+
+    // Validate required parameters
+    if (!appId || !filmScript) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'MISSING_PARAMETER', message: 'App ID and film script are required' }
+      });
+    }
+
+    const apiKey = process.env.VITE_API_KEY;
+    if (!apiKey) {
+      return res.status(503).json({
+        success: false,
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'API_KEY not configured. Please set VITE_API_KEY in .env file.'
+        }
+      });
+    }
+
+    console.log('🎬 Processing Script2Character workflow for app:', appId);
+    console.log('📝 Film script length:', filmScript.length, 'characters');
+
+    // Call DashScope workflow API
+    const dashscopeUrl = `https://dashscope.aliyuncs.com/api/v1/apps/${appId}/completion`;
+    
+    const requestBody = {
+      input: {
+        prompt: 'go',
+        biz_params: {
+          storyscripts: filmScript
+        }
+      },
+      parameters: { flow_stream_mode: 'message_format' },
+      debug: {}
+    };
+    
+    console.log('📤 Request body:', JSON.stringify(requestBody, null, 2).substring(0, 500) + '...');
+    
+    const response = await fetch(dashscopeUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'X-DashScope-SSE': 'enable',
+      },
+      body: JSON.stringify(requestBody)
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('❌ DashScope API error:', response.status, errorText);
+      return res.status(response.status).json({
+        success: false,
+        error: {
+          code: 'DASHSCOPE_ERROR',
+          message: `DashScope API returned ${response.status}: ${errorText}`
+        }
+      });
+    }
+
+    // Set headers for SSE streaming
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+
+    // Send keepalive comments
+    const keepaliveInterval = setInterval(() => {
+      if (!res.writableEnded) {
+        res.write(': keepalive\n\n');
+      }
+    }, 15000);
+
+    // Stream response
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let streamActive = true;
+    const startTime = Date.now();
+
+    req.on('close', () => {
+      streamActive = false;
+      clearInterval(keepaliveInterval);
+      reader.cancel().catch(() => {});
+      const duration = ((Date.now() - startTime) / 1000).toFixed(1);
+      console.log(`⚠️  Client disconnected from Script2Character streaming after ${duration}s`);
+    });
+
+    try {
+      let chunkCount = 0;
+      while (streamActive) {
+        const { done, value } = await reader.read();
+        
+        if (done) {
+          const duration = ((Date.now() - startTime) / 1000).toFixed(1);
+          console.log(`✅ Script2Character stream completed in ${duration}s (${chunkCount} chunks received)`);
+          clearInterval(keepaliveInterval);
+          res.end();
+          break;
+        }
+
+        const chunk = decoder.decode(value, { stream: true });
+        chunkCount++;
+        
+        // Log first few chunks for debugging
+        if (chunkCount <= 3) {
+          console.log(`📦 Chunk ${chunkCount}:`, chunk.substring(0, 200));
+        }
+        
+        if (streamActive && !res.writableEnded) {
+          res.write(chunk);
+        } else {
+          break;
+        }
+      }
+    } catch (streamError) {
+      clearInterval(keepaliveInterval);
+      console.error('❌ Script2Character streaming error:', streamError);
+      if (!res.headersSent) {
+        res.status(500).json({
+          success: false,
+          error: { code: 'STREAMING_ERROR', message: streamError.message }
+        });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    } finally {
+      clearInterval(keepaliveInterval);
+      if (reader) {
+        reader.releaseLock();
+      }
+    }
+
+  } catch (error) {
+    console.error('❌ Script2Character error:', error);
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: error.message || 'Internal server error'
+        }
+      });
+    }
+  }
+});
+
+// Scripts2Video Director - Script2Shots workflow endpoint
+app.post('/api/agents/scripts2video/script2shots', async (req, res) => {
+  try {
+    const { appId, storySummary, storyScripts, backgroundInfoPics, characterWithPics, pictureStyle } = req.body;
+
+    // Validate required parameters
+    if (!appId || !storyScripts || !pictureStyle) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'MISSING_PARAMETER', message: 'App ID, story scripts, and picture style are required' }
+      });
+    }
+
+    const apiKey = process.env.VITE_API_KEY;
+    if (!apiKey) {
+      return res.status(503).json({
+        success: false,
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'API_KEY not configured. Please set VITE_API_KEY in .env file.'
+        }
+      });
+    }
+
+    console.log('🎬 Processing Script2Shots workflow for app:', appId);
+
+    // Call DashScope workflow API
+    const dashscopeUrl = `https://dashscope.aliyuncs.com/api/v1/apps/${appId}/completion`;
+    
+    const response = await fetch(dashscopeUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'X-DashScope-SSE': 'enable',
+      },
+      body: JSON.stringify({
+        input: {
+          prompt: '生成分镜图',
+          biz_params: {
+            storySummary,
+            storyScripts,
+            backgroundInfoPics,
+            characterWithPics,
+            pictureStyle
+          }
+        },
+        parameters: { flow_stream_mode: 'message_format' }
+      })
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('❌ DashScope API error:', response.status, errorText);
+      return res.status(response.status).json({
+        success: false,
+        error: {
+          code: 'DASHSCOPE_ERROR',
+          message: `DashScope API returned ${response.status}: ${errorText}`
+        }
+      });
+    }
+
+    // Set headers for SSE streaming
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+
+    const keepaliveInterval = setInterval(() => {
+      if (!res.writableEnded) {
+        res.write(': keepalive\n\n');
+      }
+    }, 15000);
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let streamActive = true;
+    const startTime = Date.now();
+
+    req.on('close', () => {
+      streamActive = false;
+      clearInterval(keepaliveInterval);
+      reader.cancel().catch(() => {});
+      const duration = ((Date.now() - startTime) / 1000).toFixed(1);
+      console.log(`⚠️  Client disconnected from Script2Shots streaming after ${duration}s`);
+    });
+
+    try {
+      while (streamActive) {
+        const { done, value } = await reader.read();
+        
+        if (done) {
+          const duration = ((Date.now() - startTime) / 1000).toFixed(1);
+          console.log(`✅ Script2Shots stream completed in ${duration}s`);
+          clearInterval(keepaliveInterval);
+          res.end();
+          break;
+        }
+
+        const chunk = decoder.decode(value, { stream: true });
+        
+        if (streamActive && !res.writableEnded) {
+          res.write(chunk);
+        } else {
+          break;
+        }
+      }
+    } catch (streamError) {
+      clearInterval(keepaliveInterval);
+      console.error('❌ Script2Shots streaming error:', streamError);
+      if (!res.headersSent) {
+        res.status(500).json({
+          success: false,
+          error: { code: 'STREAMING_ERROR', message: streamError.message }
+        });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    } finally {
+      clearInterval(keepaliveInterval);
+      if (reader) {
+        reader.releaseLock();
+      }
+    }
+
+  } catch (error) {
+    console.error('❌ Script2Shots error:', error);
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: error.message || 'Internal server error'
+        }
+      });
+    }
+  }
+});
+
+// Scripts2Video Director - Shot2Video workflow endpoint
+app.post('/api/agents/scripts2video/shot2video', async (req, res) => {
+  try {
+    const { appId, shotImages, storySummary, storyScripts, pictureStyle } = req.body;
+
+    // Validate required parameters
+    if (!appId || !shotImages || !Array.isArray(shotImages)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'MISSING_PARAMETER', message: 'App ID and shot images array are required' }
+      });
+    }
+
+    const apiKey = process.env.VITE_API_KEY;
+    if (!apiKey) {
+      return res.status(503).json({
+        success: false,
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'API_KEY not configured. Please set VITE_API_KEY in .env file.'
+        }
+      });
+    }
+
+    console.log('🎬 Processing Shot2Video workflow for app:', appId, `(${shotImages.length} shots)`);
+
+    // Call DashScope workflow API
+    const dashscopeUrl = `https://dashscope.aliyuncs.com/api/v1/apps/${appId}/completion`;
+    
+    const response = await fetch(dashscopeUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'X-DashScope-SSE': 'enable',
+      },
+      body: JSON.stringify({
+        input: {
+          prompt: '生成视频',
+          biz_params: {
+            shotImages,
+            storySummary,
+            storyScripts,
+            pictureStyle
+          }
+        },
+        parameters: { flow_stream_mode: 'message_format' }
+      })
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('❌ DashScope API error:', response.status, errorText);
+      return res.status(response.status).json({
+        success: false,
+        error: {
+          code: 'DASHSCOPE_ERROR',
+          message: `DashScope API returned ${response.status}: ${errorText}`
+        }
+      });
+    }
+
+    // Set headers for SSE streaming
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+
+    const keepaliveInterval = setInterval(() => {
+      if (!res.writableEnded) {
+        res.write(': keepalive\n\n');
+      }
+    }, 15000);
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let streamActive = true;
+    const startTime = Date.now();
+
+    req.on('close', () => {
+      streamActive = false;
+      clearInterval(keepaliveInterval);
+      reader.cancel().catch(() => {});
+      const duration = ((Date.now() - startTime) / 1000).toFixed(1);
+      console.log(`⚠️  Client disconnected from Shot2Video streaming after ${duration}s`);
+    });
+
+    try {
+      while (streamActive) {
+        const { done, value } = await reader.read();
+        
+        if (done) {
+          const duration = ((Date.now() - startTime) / 1000).toFixed(1);
+          console.log(`✅ Shot2Video stream completed in ${duration}s`);
+          clearInterval(keepaliveInterval);
+          res.end();
+          break;
+        }
+
+        const chunk = decoder.decode(value, { stream: true });
+        
+        if (streamActive && !res.writableEnded) {
+          res.write(chunk);
+        } else {
+          break;
+        }
+      }
+    } catch (streamError) {
+      clearInterval(keepaliveInterval);
+      console.error('❌ Shot2Video streaming error:', streamError);
+      if (!res.headersSent) {
+        res.status(500).json({
+          success: false,
+          error: { code: 'STREAMING_ERROR', message: streamError.message }
+        });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    } finally {
+      clearInterval(keepaliveInterval);
+      if (reader) {
+        reader.releaseLock();
+      }
+    }
+
+  } catch (error) {
+    console.error('❌ Shot2Video error:', error);
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: error.message || 'Internal server error'
+        }
+      });
+    }
+  }
+});
+
 // Start server
 app.listen(PORT, () => {
   console.log(`🚀 WanStudio Backend Proxy running on port ${PORT}`);
@@ -504,4 +1080,5 @@ app.listen(PORT, () => {
   console.log(`📤 Image upload: http://localhost:${PORT}/api/upload-image`);
   console.log(`🛠️  Super-resolution: http://localhost:${PORT}/api/super-resolution`);
   console.log(`🎬 Storyboard generation: http://localhost:${PORT}/api/agents/storyboard`);
+  console.log(`✍️  Story2Scripts agent: http://localhost:${PORT}/api/agents/story2scripts/*`);
 });

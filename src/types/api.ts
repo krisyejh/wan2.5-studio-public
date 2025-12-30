@@ -45,6 +45,7 @@ export interface I2VRequest {
     prompt_extend?: boolean;
     audio?: boolean;
     watermark?: boolean;
+    shot_type?: string; // Wan 2.6 parameter: 'multi' or 'single'
     seed?: number;
   };
 }
@@ -55,6 +56,7 @@ export interface T2VRequest {
     prompt: string;
     negative_prompt?: string;
     audio_url?: string;
+    reference_video_urls?: string[]; // Wan 2.6 R2V parameter
   };
   parameters: {
     size?: string;
@@ -62,6 +64,7 @@ export interface T2VRequest {
     prompt_extend?: boolean;
     audio?: boolean;
     watermark?: boolean;
+    shot_type?: string; // Wan 2.6 parameter: 'multi' or 'single'
     seed?: number;
   };
 }
@@ -91,8 +94,8 @@ export interface QwenI2IRequest {
       content: Array<{
         image?: string;
         text?: string;
-      }>;
-    }>;
+      }>
+    }>
   };
   parameters: {
     n?: number;
@@ -102,7 +105,68 @@ export interface QwenI2IRequest {
   };
 }
 
-export type ApiRequest = T2IRequest | I2IRequest | I2VRequest | T2VRequest | KF2VRequest | QwenI2IRequest;
+export interface T2I26Request {
+  model: string;
+  input: {
+    messages: Array<{
+      role: string;
+      content: Array<{
+        text: string;
+      }>
+    }>
+  };
+  parameters: {
+    size?: string;
+    n?: number;
+    prompt_extend?: boolean;
+    watermark?: boolean;
+    negative_prompt?: string;
+    seed?: number;
+  };
+}
+
+export interface I2I26Request {
+  model: string;
+  input: {
+    messages: Array<{
+      role: string;
+      content: Array<{
+        text?: string;
+        image?: string;
+      }>
+    }>
+  };
+  parameters: {
+    size?: string;
+    n?: number;
+    enable_interleave?: boolean;
+    max_images?: number;
+    prompt_extend?: boolean;
+    watermark?: boolean;
+    negative_prompt?: string;
+    seed?: number;
+  };
+}
+
+export interface ZImageRequest {
+  model: string;
+  input: {
+    messages: Array<{
+      role: string;
+      content: Array<{
+        text: string;
+      }>
+    }>
+  };
+  parameters: {
+    size?: string;
+    prompt_extend?: boolean;
+    negative_prompt?: string;
+    seed?: number;
+  };
+}
+
+export type ApiRequest = T2IRequest | I2IRequest | I2VRequest | T2VRequest | KF2VRequest | QwenI2IRequest | T2I26Request | I2I26Request | ZImageRequest;
 
 // API Response types
 export interface T2IResponse {
@@ -150,6 +214,55 @@ export interface QwenI2IResponse {
   };
 }
 
+export interface T2I26Response {
+  request_id: string;
+  output: {
+    choices: Array<{
+      finish_reason: string;
+      message: {
+        role: string;
+        content: Array<{
+          image: string;
+          type: string;
+        }>
+      };
+    }>;
+    finished: boolean;
+  };
+  usage: {
+    image_count: number;
+    size: string;
+    input_tokens: number;
+    output_tokens: number;
+    total_tokens: number;
+  };
+}
+
+export interface ZImageResponse {
+  request_id: string;
+  output: {
+    choices: Array<{
+      finish_reason: string;
+      message: {
+        role: string;
+        content: Array<{
+          image?: string;
+          text?: string;
+        }>;
+        reasoning_content?: string;
+      };
+    }>;
+  };
+  usage: {
+    width: number;
+    height: number;
+    image_count: number;
+    input_tokens: number;
+    output_tokens: number;
+    total_tokens: number;
+  };
+}
+
 export interface AsyncTaskCreationResponse {
   request_id: string;
   output: {
@@ -171,6 +284,7 @@ export interface AsyncTaskStatusResponse {
     submit_time?: string;
     scheduled_time?: string;
     end_time?: string;
+    finished?: boolean;
     results?: ResultItem[];
     task_metrics?: {
       TOTAL: number;
@@ -184,12 +298,28 @@ export interface AsyncTaskStatusResponse {
     image_url?: string;
     orig_prompt?: string;
     actual_prompt?: string;
+    // Interleaved content support (for wan2.6-image)
+    choices?: Array<{
+      finish_reason: string;
+      message: {
+        role: string;
+        content: Array<{
+          text?: string;
+          image?: string;
+          type: string;
+        }>;
+      };
+    }>;
   };
   usage?: {
     image_count?: number;
     duration?: number;
     video_count?: number;
     SR?: number;
+    size?: string;
+    total_tokens?: number;
+    input_tokens?: number;
+    output_tokens?: number;
   };
   // Alternative response format (for I2V model)
   isError?: boolean;
@@ -207,9 +337,14 @@ export interface ApiErrorResponse {
 
 // Result types
 export interface GeneratedResult {
-  type: 'image' | 'video';
+  type: 'image' | 'video' | 'interleaved';
   url: string;
   urls?: string[]; // Support multiple URLs for n>1 image generation
+  interleavedContent?: Array<{  // For wan2.6-image interleaved mode
+    type: 'text' | 'image';
+    text?: string;
+    image?: string;
+  }>;
   metadata: {
     model: string;
     prompt?: string;

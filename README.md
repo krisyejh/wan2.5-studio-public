@@ -49,8 +49,11 @@ A comprehensive AI-powered studio for image and video generation, featuring mult
 
 - Node.js 18+ and npm
 - Alibaba Cloud Bailian API Key (get from [Model Studio](https://help.aliyun.com/zh/model-studio/get-api-key))
+- (Optional) Docker for containerized deployment
 
-## Installation
+## Quick Start
+
+### Option 1: Local Development
 
 1. Clone or navigate to the project directory
 
@@ -62,21 +65,32 @@ npm install
 3. Configure environment variables:
 ```bash
 cp .env.example .env
+# Edit .env and add your API credentials
 ```
 
-4. Edit `.env` and add your API key:
-```
-VITE_API_KEY=your_api_key_here
-```
-
-## Running the Application
-
-Start the development server:
+4. Start development server:
 ```bash
 npm run dev:all
 ```
 
 The application will be available at `http://localhost:5173/`
+
+### Option 2: Docker Deployment
+
+**Quick deploy with Docker:**
+```bash
+# 1. Create .env file with your credentials
+cp .env.example .env
+# Edit .env with your API keys
+
+# 2. Build and run
+docker build -t wanstudio:latest .
+docker run -d -p 80:80 --env-file .env wanstudio:latest
+```
+
+Access at `http://localhost`
+
+📖 **See [DOCKER_DEPLOYMENT.md](./DOCKER_DEPLOYMENT.md) for detailed Docker deployment guide, troubleshooting, and production setup.**
 
 ## Building for Production
 

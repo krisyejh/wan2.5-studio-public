@@ -220,7 +220,7 @@ export function getFileExtension(url: string): string {
 /**
  * Generate download filename
  */
-export function generateDownloadFilename(modelId: string, type: 'image' | 'video', index?: number): string {
+export function generateDownloadFilename(modelId: string, type: 'image' | 'video' | 'interleaved', index?: number): string {
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   const extension = type === 'video' ? 'mp4' : 'png';
   const indexSuffix = index !== undefined ? `-${index + 1}` : '';

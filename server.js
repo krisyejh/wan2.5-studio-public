@@ -300,6 +300,153 @@ app.post('/api/agents/storyboard', async (req, res) => {
   }
 });
 
+// Story2Scripts Agent - Create async task endpoint
+app.post('/api/agents/story2scripts/create', async (req, res) => {
+  try {
+    const { appId, fileContent, fileName } = req.body;
+
+    // Validate required parameters
+    if (!appId || !fileContent) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'MISSING_PARAMETER', message: 'App ID and file content are required' }
+      });
+    }
+
+    const apiKey = process.env.VITE_API_KEY;
+    if (!apiKey) {
+      return res.status(503).json({
+        success: false,
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'API_KEY not configured. Please set VITE_API_KEY in .env file.'
+        }
+      });
+    }
+
+    console.log(`📝 Creating Story2Scripts task for: ${fileName || 'file'}`);
+
+    // Call DashScope API with background mode
+    const dashscopeUrl = `https://dashscope.aliyuncs.com/api/v2/apps/agent/${appId}/compatible-mode/v1/responses`;
+    
+    const response = await fetch(dashscopeUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        input: '你是谁？',
+        biz_params: {
+          file_content: fileContent
+        },
+        background: true
+      })
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('❌ DashScope API error:', response.status, errorText);
+      return res.status(response.status).json({
+        success: false,
+        error: {
+          code: 'DASHSCOPE_ERROR',
+          message: `DashScope API returned ${response.status}: ${errorText}`
+        }
+      });
+    }
+
+    const data = await response.json();
+    console.log(`✅ Task created: ${data.id}`);
+
+    res.json({
+      success: true,
+      taskId: data.id,
+      status: data.status || 'queued'
+    });
+
+  } catch (error) {
+    console.error('❌ Story2Scripts task creation error:', error);
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: error.message || 'Internal server error'
+      }
+    });
+  }
+});
+
+// Story2Scripts Agent - Query task status endpoint
+app.get('/api/agents/story2scripts/status/:taskId', async (req, res) => {
+  try {
+    const { taskId } = req.params;
+
+    if (!taskId) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'MISSING_PARAMETER', message: 'Task ID is required' }
+      });
+    }
+
+    const apiKey = process.env.VITE_API_KEY;
+    if (!apiKey) {
+      return res.status(503).json({
+        success: false,
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'API_KEY not configured. Please set VITE_API_KEY in .env file.'
+        }
+      });
+    }
+
+    // Extract app ID from task ID if needed, or use a default
+    // For now, we'll try to extract from request header or use a default
+    const appId = req.headers['x-app-id'] || 'c37af886cf7b417491d399e8639120c3';
+
+    // Call DashScope API to query task status
+    const dashscopeUrl = `https://dashscope.aliyuncs.com/api/v2/apps/agent/${appId}/compatible-mode/v1/responses/${taskId}`;
+    
+    const response = await fetch(dashscopeUrl, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+      }
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('❌ DashScope API error:', response.status, errorText);
+      return res.status(response.status).json({
+        success: false,
+        error: {
+          code: 'DASHSCOPE_ERROR',
+          message: `DashScope API returned ${response.status}: ${errorText}`
+        }
+      });
+    }
+
+    const data = await response.json();
+    
+    res.json({
+      taskId: data.id,
+      status: data.status,
+      output: data.output,
+      error: data.error
+    });
+
+  } catch (error) {
+    console.error('❌ Story2Scripts task query error:', error);
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: error.message || 'Internal server error'
+      }
+    });
+  }
+});
+
 // Generic DashScope API proxy (for synchronous and asynchronous calls)
 app.all('/api/v1/*', async (req, res) => {
   try {
@@ -367,5 +514,6 @@ app.listen(PORT, () => {
   console.log(`📤 Image upload: http://localhost:${PORT}/api/upload-image`);
   console.log(`🛠️  Super-resolution: http://localhost:${PORT}/api/super-resolution`);
   console.log(`🎬 Storyboard generation: http://localhost:${PORT}/api/agents/storyboard`);
+  console.log(`✍️  Story2Scripts agent: http://localhost:${PORT}/api/agents/story2scripts/*`);
   console.log(`🔄 DashScope API proxy: http://localhost:${PORT}/api/v1/*`);
 });
