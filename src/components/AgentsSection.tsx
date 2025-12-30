@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { StoryboardGeneratorAgent } from './StoryboardGeneratorAgent';
+import { Story2ScriptsAgent } from './Story2ScriptsAgent';
+import { Scripts2VideoDirectorAgent } from './Scripts2VideoDirectorAgent';
 import './AgentsSection.css';
 
 export function AgentsSection() {
@@ -29,6 +31,54 @@ export function AgentsSection() {
     );
   }
 
+  if (selectedAgent === 'story2scripts') {
+    return (
+      <div className="agents-section">
+        <button 
+          onClick={() => setSelectedAgent(null)} 
+          className="back-btn"
+          style={{
+            marginBottom: '1rem',
+            padding: '0.5rem 1rem',
+            background: '#667eea',
+            color: 'white',
+            border: 'none',
+            borderRadius: '6px',
+            cursor: 'pointer',
+            fontWeight: 600,
+          }}
+        >
+          ← Back to Agents
+        </button>
+        <Story2ScriptsAgent />
+      </div>
+    );
+  }
+
+  if (selectedAgent === 'scripts2video') {
+    return (
+      <div className="agents-section">
+        <button 
+          onClick={() => setSelectedAgent(null)} 
+          className="back-btn"
+          style={{
+            marginBottom: '1rem',
+            padding: '0.5rem 1rem',
+            background: '#667eea',
+            color: 'white',
+            border: 'none',
+            borderRadius: '6px',
+            cursor: 'pointer',
+            fontWeight: 600,
+          }}
+        >
+          ← Back to Agents
+        </button>
+        <Scripts2VideoDirectorAgent />
+      </div>
+    );
+  }
+
   return (
     <div className="agents-section">
       <div className="section-header">
@@ -51,25 +101,31 @@ export function AgentsSection() {
           </button>
         </div>
         
-        <div className="agent-card disabled">
+        <div className="agent-card">
           <div className="agent-icon">✍️</div>
-          <h3 className="agent-name">Script Analyzer</h3>
+          <h3 className="agent-name">Story2Scripts Writer</h3>
           <p className="agent-description">
-            Analyze and optimize your video scripts with AI suggestions
+            Convert novel chapters into screenplay format using AI workflow
           </p>
-          <button className="agent-btn" disabled>
-            Coming Soon
+          <button 
+            className="agent-btn"
+            onClick={() => setSelectedAgent('story2scripts')}
+          >
+            Launch Agent
           </button>
         </div>
         
-        <div className="agent-card disabled">
+        <div className="agent-card">
           <div className="agent-icon">🎬</div>
-          <h3 className="agent-name">Video Planner</h3>
+          <h3 className="agent-name">Scripts2Video Director</h3>
           <p className="agent-description">
-            Plan complete video production workflows with AI assistance
+            Complete AI workflow from film scripts to final videos with characters, storyboards, and production
           </p>
-          <button className="agent-btn" disabled>
-            Coming Soon
+          <button 
+            className="agent-btn"
+            onClick={() => setSelectedAgent('scripts2video')}
+          >
+            Launch Agent
           </button>
         </div>
       </div>

@@ -43,7 +43,7 @@ export function ModelSelection() {
               <div className="model-icon">{model.icon}</div>
               <h3 className="model-name">{model.display_name}</h3>
               <p className="model-description">{model.description}</p>
-              <span className="model-type-badge">{model.api_type === 'sync' ? 'Instant' : 'Async'}</span>
+              <span className="model-type-badge">{model.model_name}</span>
             </button>
           );
         })}

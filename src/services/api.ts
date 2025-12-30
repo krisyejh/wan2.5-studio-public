@@ -6,6 +6,11 @@ import type {
   KF2VRequest,
   QwenI2IRequest,
   QwenI2IResponse,
+  T2I26Request,
+  T2I26Response,
+  ZImageRequest,
+  ZImageResponse,
+  I2I26Request,
   AsyncTaskCreationResponse,
   AsyncTaskStatusResponse,
   ApiErrorResponse,
@@ -146,6 +151,36 @@ export async function generateQwenI2I(request: QwenI2IRequest): Promise<QwenI2IR
   });
 
   return handleResponse<QwenI2IResponse>(response);
+}
+
+/**
+ * Wan 2.6 Text-to-Image API call (Synchronous)
+ */
+export async function generateT2I26(request: T2I26Request): Promise<T2I26Response> {
+  const endpoint = '/api/v1/services/aigc/multimodal-generation/generation';
+
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: getHeaders(false), // Synchronous - no async header
+    body: JSON.stringify(request),
+  });
+
+  return handleResponse<T2I26Response>(response);
+}
+
+/**
+ * Z-Image Text-to-Image API call (Synchronous)
+ */
+export async function generateZImage(request: ZImageRequest): Promise<ZImageResponse> {
+  const endpoint = '/api/v1/services/aigc/multimodal-generation/generation';
+
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: getHeaders(false), // Synchronous - no async header
+    body: JSON.stringify(request),
+  });
+
+  return handleResponse<ZImageResponse>(response);
 }
 
 /**
@@ -396,6 +431,233 @@ export function buildQwenI2IRequest(formData: any): QwenI2IRequest {
       n: formData.n || 1,
       negative_prompt: formData.negative_prompt || ' ',
       watermark: formData.watermark ?? false,
+      seed: formData.seed || undefined,
+    },
+  };
+}
+
+/**
+ * Build Wan 2.6 T2V request from form data
+ */
+export function buildT2V26Request(formData: any): T2VRequest {
+  return {
+    model: 'wan2.6-t2v',
+    input: {
+      prompt: formData.prompt,
+      negative_prompt: formData.negative_prompt || undefined,
+      audio_url: formData.audio_url || undefined,
+    },
+    parameters: {
+      size: formData.size || '1280*720',
+      duration: formData.duration || 10,
+      prompt_extend: formData.prompt_extend ?? true,
+      audio: formData.audio ?? true,
+      watermark: formData.watermark ?? false,
+      shot_type: formData.shot_type || 'multi',
+      seed: formData.seed || undefined,
+    },
+  };
+}
+
+/**
+ * Build Wan 2.6 I2V request from form data
+ */
+export function buildI2V26Request(formData: any): I2VRequest {
+  return {
+    model: 'wan2.6-i2v',
+    input: {
+      prompt: formData.prompt || undefined,
+      img_url: formData.img_url,
+      audio_url: formData.audio_url || undefined,
+      negative_prompt: formData.negative_prompt || undefined,
+    },
+    parameters: {
+      resolution: formData.resolution || '720P',
+      duration: formData.duration || 5,
+      prompt_extend: formData.prompt_extend ?? true,
+      audio: formData.audio ?? true,
+      watermark: formData.watermark ?? false,
+      shot_type: formData.shot_type || 'multi',
+      seed: formData.seed || undefined,
+    },
+  };
+}
+
+/**
+ * Build Wan 2.6 R2V request from form data
+ */
+export function buildR2V26Request(formData: any): T2VRequest {
+  // Parse reference video URLs from comma-separated string or array
+  let referenceVideoUrls: string[] | undefined;
+  if (formData.reference_video_urls) {
+    if (typeof formData.reference_video_urls === 'string') {
+      // Split by comma and trim whitespace
+      referenceVideoUrls = formData.reference_video_urls
+        .split(',')
+        .map((url: string) => url.trim())
+        .filter((url: string) => url.length > 0);
+      
+      // Validate: 1-3 videos allowed
+      if (referenceVideoUrls && referenceVideoUrls.length > 3) {
+        throw new Error('Maximum 3 reference videos allowed');
+      }
+      if (referenceVideoUrls && referenceVideoUrls.length < 1) {
+        throw new Error('At least 1 reference video is required');
+      }
+    } else if (Array.isArray(formData.reference_video_urls)) {
+      referenceVideoUrls = formData.reference_video_urls.filter((url: string) => url && url.trim().length > 0);
+      if (referenceVideoUrls && referenceVideoUrls.length > 3) {
+        throw new Error('Maximum 3 reference videos allowed');
+      }
+      if (referenceVideoUrls && referenceVideoUrls.length < 1) {
+        throw new Error('At least 1 reference video is required');
+      }
+    }
+    
+    // If empty after parsing, throw error
+    if (!referenceVideoUrls || referenceVideoUrls.length === 0) {
+      throw new Error('At least 1 reference video is required');
+    }
+  } else {
+    throw new Error('Reference videos are required for wan2.6-r2v model');
+  }
+
+  return {
+    model: 'wan2.6-r2v',
+    input: {
+      prompt: formData.prompt,
+      negative_prompt: formData.negative_prompt || undefined,
+      reference_video_urls: referenceVideoUrls,
+    },
+    parameters: {
+      size: formData.size || '1280*720',
+      duration: formData.duration || 10,
+      prompt_extend: formData.prompt_extend ?? true,
+      audio: formData.audio ?? true,
+      watermark: formData.watermark ?? false,
+      shot_type: formData.shot_type || 'multi',
+      seed: formData.seed || undefined,
+    },
+  };
+}
+
+/**
+ * Build Wan 2.6 T2I request from form data
+ */
+export function buildT2I26Request(formData: any): T2I26Request {
+  return {
+    model: 'wan2.6-t2i',
+    input: {
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              text: formData.prompt,
+            },
+          ],
+        },
+      ],
+    },
+    parameters: {
+      size: formData.size || '1280*1280',
+      n: formData.n || 1,
+      prompt_extend: formData.prompt_extend ?? true,
+      watermark: formData.watermark ?? false,
+      negative_prompt: formData.negative_prompt || undefined,
+      seed: formData.seed || undefined,
+    },
+  };
+}
+
+/**
+ * Wan 2.6 Image-to-Image API call (Asynchronous)
+ */
+export async function generateI2I26(request: I2I26Request): Promise<AsyncTaskCreationResponse> {
+  const endpoint = '/api/v1/services/aigc/image-generation/generation';
+
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: getHeaders(true), // Async call
+    body: JSON.stringify(request),
+  });
+
+  return handleResponse<AsyncTaskCreationResponse>(response);
+}
+
+/**
+ * Build Wan 2.6 I2I (wan2.6-image) request from form data
+ */
+export function buildI2I26Request(formData: any): I2I26Request {
+  // Build content array
+  const content: Array<{ text?: string; image?: string }> = [];
+  
+  // Add text prompt (required)
+  content.push({ text: formData.prompt });
+  
+  // Add images if provided (base64 format from image upload)
+  if (formData.images && Array.isArray(formData.images) && formData.images.length > 0) {
+    // Validate image count based on mode
+    const enableInterleave = formData.enable_interleave ?? true;
+    const maxImages = enableInterleave ? 1 : 3;
+    
+    if (formData.images.length > maxImages) {
+      throw new Error(`Maximum ${maxImages} image${maxImages > 1 ? 's' : ''} allowed in ${enableInterleave ? 'interleaved' : 'editing'} mode`);
+    }
+    
+    // Add images to content array
+    formData.images.forEach((imageBase64: string) => {
+      content.push({ image: imageBase64 });
+    });
+  }
+
+  const enableInterleave = formData.enable_interleave ?? true;
+  
+  return {
+    model: 'wan2.6-image',
+    input: {
+      messages: [
+        {
+          role: 'user',
+          content,
+        },
+      ],
+    },
+    parameters: {
+      size: formData.size || '1280*1280',
+      n: enableInterleave ? 1 : (formData.n || 1),
+      enable_interleave: enableInterleave,
+      max_images: enableInterleave ? (formData.max_images || 5) : undefined,
+      prompt_extend: !enableInterleave ? (formData.prompt_extend ?? true) : undefined,
+      watermark: formData.watermark ?? false,
+      negative_prompt: formData.negative_prompt || undefined,
+      seed: formData.seed || undefined,
+    },
+  };
+}
+
+/**
+ * Build Z-Image request from form data
+ */
+export function buildZImageRequest(formData: any): ZImageRequest {
+  return {
+    model: 'z-image-turbo',
+    input: {
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              text: formData.prompt,
+            },
+          ],
+        },
+      ],
+    },
+    parameters: {
+      size: formData.size || '1024*1536',
+      prompt_extend: formData.prompt_extend ?? false,
+      negative_prompt: formData.negative_prompt || '',
       seed: formData.seed || undefined,
     },
   };
